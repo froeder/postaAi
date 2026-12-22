@@ -19,7 +19,10 @@ const inSec = (s?: number) => (s ? new Date(Date.now() + s * 1000) : undefined);
 
 const GOOGLE_SCOPES = "https://www.googleapis.com/auth/youtube.upload https://www.googleapis.com/auth/youtube.readonly";
 const IG_SCOPES = "instagram_business_basic,instagram_business_content_publish";
+const FB_GRAPH = "https://graph.facebook.com/v27.0";
 const TT_SCOPES = "user.info.basic,video.publish,video.upload";
+
+const isUnifiedMeta = () => !!process.env.META_CONFIG_ID;
 
 export function authorizeUrl(slug: string, state: string): string {
   const ru = redirectUri(slug);
@@ -28,6 +31,17 @@ export function authorizeUrl(slug: string, state: string): string {
     return `https://accounts.google.com/o/oauth2/v2/auth?${p}`;
   }
   if (slug === "instagram") {
+    if (isUnifiedMeta()) {
+      const p = new URLSearchParams({
+        client_id: process.env.META_APP_ID ?? "",
+        redirect_uri: ru,
+        config_id: process.env.META_CONFIG_ID!,
+        response_type: "code",
+        override_default_response_type: "true",
+        state,
+      });
+      return `https://www.facebook.com/v27.0/dialog/oauth?${p}`;
+    }
     const p = new URLSearchParams({ client_id: process.env.META_APP_ID ?? "", redirect_uri: ru, response_type: "code", scope: IG_SCOPES, state });
     return `https://www.instagram.com/oauth/authorize?${p}`;
   }
@@ -51,6 +65,63 @@ export async function exchangeCode(slug: string, code: string): Promise<TokenSet
     return { accessToken: t.access_token, refreshToken: t.refresh_token, expiresAt: inSec(t.expires_in), scopes: t.scope, externalId: c.id, displayName: c.snippet?.title ?? c.id };
   }
   if (slug === "instagram") {
+    if (isUnifiedMeta()) {
+      const t = await json(await fetch(`${FB_GRAPH}/oauth/access_token?${new URLSearchParams({
+        client_id: process.env.META_APP_ID!,
+        client_secret: process.env.META_APP_SECRET!,
+        redirect_uri: ru,
+        code,
+      })}`));
+      const token = t.access_token as string;
+      let igId: string | undefined;
+      let username: string | undefined;
+
+      // 1. Endpoint principal do Login Unificado (SUAT)
+      try {
+        const assigned = await json(await fetch(`${FB_GRAPH}/me/assigned_instagram_accounts?fields=id,username&access_token=${encodeURIComponent(token)}`));
+        const first = assigned.data?.[0];
+        if (first?.id) { igId = String(first.id); username = first.username; }
+      } catch {}
+
+      // 2. Fallback via debug_token (granular_scopes.target_ids)
+      if (!igId) {
+        try {
+          const dbg = await json(await fetch(`${FB_GRAPH}/debug_token?${new URLSearchParams({
+            input_token: token,
+            access_token: `${process.env.META_APP_ID}|${process.env.META_APP_SECRET}`,
+          })}`));
+          const gs = (dbg.data?.granular_scopes ?? []) as Array<{ scope?: string; target_ids?: string[] }>;
+          const igScope = gs.find((s) => s.scope?.startsWith("instagram_") && s.target_ids?.length);
+          const targetId = igScope?.target_ids?.[0];
+          if (targetId) {
+            const info = await json(await fetch(`${FB_GRAPH}/${targetId}?fields=id,username&access_token=${encodeURIComponent(token)}`));
+            igId = String(info.id ?? targetId);
+            username = info.username;
+          }
+        } catch {}
+      }
+
+      // 3. Fallback via Páginas vinculadas (/me/accounts)
+      if (!igId) {
+        try {
+          const pages = await json(await fetch(`${FB_GRAPH}/me/accounts?fields=instagram_business_account{id,username}&access_token=${encodeURIComponent(token)}`));
+          const ig = (pages.data ?? []).map((p: any) => p.instagram_business_account).find((x: any) => x?.id);
+          if (ig?.id) { igId = String(ig.id); username = ig.username; }
+        } catch {}
+      }
+
+      if (!igId) {
+        throw new Error("Nenhuma conta profissional do Instagram foi compartilhada neste login. Selecione sua conta do Instagram no diálogo da Meta e tente novamente.");
+      }
+      return {
+        accessToken: token,
+        expiresAt: inSec(t.expires_in),
+        scopes: "instagram_basic,instagram_content_publish",
+        externalId: igId,
+        displayName: username ? `@${username}` : igId,
+        meta: { api: "fb" },
+      };
+    }
     const s = await json(await fetch("https://api.instagram.com/oauth/access_token", form({ client_id: process.env.META_APP_ID!, client_secret: process.env.META_APP_SECRET!, grant_type: "authorization_code", redirect_uri: ru, code })));
     const l = await json(await fetch(`https://graph.instagram.com/access_token?${new URLSearchParams({ grant_type: "ig_exchange_token", client_secret: process.env.META_APP_SECRET!, access_token: s.access_token })}`));
     const me = await json(await fetch(`https://graph.instagram.com/v21.0/me?fields=user_id,username&access_token=${l.access_token}`));
@@ -66,13 +137,32 @@ export async function exchangeCode(slug: string, code: string): Promise<TokenSet
   return { accessToken: t.access_token, refreshToken: t.refresh_token, expiresAt: inSec(t.expires_in), scopes: t.scope, externalId: t.open_id, displayName: name, meta: { refreshExpiresIn: t.refresh_expires_in } };
 }
 
-async function refresh(provider: Provider, access: string, refreshTok: string | null): Promise<{ accessToken: string; refreshToken?: string; expiresAt?: Date }> {
+async function refresh(provider: Provider, access: string, refreshTok: string | null, meta?: unknown): Promise<{ accessToken: string; refreshToken?: string; expiresAt?: Date }> {
   if (provider === "YOUTUBE") {
     if (!refreshTok) throw new Error("Sem refresh token; reconecte a conta");
     const t = await json(await fetch("https://oauth2.googleapis.com/token", form({ client_id: process.env.GOOGLE_CLIENT_ID!, client_secret: process.env.GOOGLE_CLIENT_SECRET!, refresh_token: refreshTok, grant_type: "refresh_token" })));
     return { accessToken: t.access_token, expiresAt: inSec(t.expires_in) };
   }
   if (provider === "INSTAGRAM") {
+    if ((meta as Record<string, unknown> | null)?.api === "fb") {
+      try {
+        const t = await json(await fetch(`${FB_GRAPH}/oauth/access_token?${new URLSearchParams({
+          grant_type: "fb_exchange_token",
+          client_id: process.env.META_APP_ID!,
+          client_secret: process.env.META_APP_SECRET!,
+          fb_exchange_token: access,
+        })}`));
+        return { accessToken: t.access_token, expiresAt: inSec(t.expires_in) };
+      } catch {
+        // System User Access Token (SUAT) não expira e não precisa de fb_exchange_token: valida via debug_token
+        const dbg = await json(await fetch(`${FB_GRAPH}/debug_token?${new URLSearchParams({
+          input_token: access,
+          access_token: `${process.env.META_APP_ID}|${process.env.META_APP_SECRET}`,
+        })}`));
+        if (!dbg.data?.is_valid) throw new Error("Token Meta expirado ou revogado; reconecte a conta");
+        return { accessToken: access, expiresAt: dbg.data.expires_at ? new Date(dbg.data.expires_at * 1000) : undefined };
+      }
+    }
     const t = await json(await fetch(`https://graph.instagram.com/refresh_access_token?${new URLSearchParams({ grant_type: "ig_refresh_token", access_token: access })}`));
     return { accessToken: t.access_token, expiresAt: inSec(t.expires_in) };
   }
@@ -89,7 +179,7 @@ export async function getAccessToken(accountId: string, force = false): Promise<
   const margin = a.provider === "INSTAGRAM" ? 7 * 86400_000 : 5 * 60_000;
   if (!force && (!a.expiresAt || a.expiresAt.getTime() - Date.now() > margin)) return access;
   try {
-    const n = await refresh(a.provider, access, a.refreshTokenEnc ? decrypt(a.refreshTokenEnc) : null);
+    const n = await refresh(a.provider, access, a.refreshTokenEnc ? decrypt(a.refreshTokenEnc) : null, a.meta);
     await db.socialAccount.update({
       where: { id: a.id },
       data: { accessTokenEnc: encrypt(n.accessToken), refreshTokenEnc: n.refreshToken ? encrypt(n.refreshToken) : undefined, expiresAt: n.expiresAt, status: "ACTIVE" },
@@ -126,6 +216,10 @@ export async function testAccountConnection(accountId: string): Promise<{ ok: bo
     return { ok: true, detail: `Canal ativo: ${title}` };
   }
   if (a.provider === "INSTAGRAM") {
+    if ((a.meta as Record<string, unknown> | null)?.api === "fb") {
+      const me = await json(await fetch(`${FB_GRAPH}/${a.externalId}?fields=id,username&access_token=${encodeURIComponent(token)}`));
+      return { ok: true, detail: `Conta ativa: @${me.username ?? me.id}` };
+    }
     const me = await json(await fetch(`https://graph.instagram.com/v21.0/me?fields=user_id,username&access_token=${token}`));
     return { ok: true, detail: `Conta ativa: @${me.username ?? me.user_id}` };
   }
