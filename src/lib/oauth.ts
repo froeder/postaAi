@@ -114,3 +114,21 @@ export async function saveAccount(provider: Provider, t: TokenSet) {
   }
   return db.socialAccount.create({ data: { provider, externalId: t.externalId, ...data, refreshTokenEnc: t.refreshToken ? encrypt(t.refreshToken) : null } });
 }
+
+export async function testAccountConnection(accountId: string): Promise<{ ok: boolean; detail: string }> {
+  const a = await db.socialAccount.findUniqueOrThrow({ where: { id: accountId } });
+  if (a.externalId.startsWith("mock-")) return { ok: true, detail: "Conta simulada (mock)" };
+  const token = await getAccessToken(accountId);
+  if (a.provider === "YOUTUBE") {
+    const ch = await json(await fetch("https://www.googleapis.com/youtube/v3/channels?part=snippet&mine=true", { headers: { Authorization: `Bearer ${token}` } }));
+    const title = ch.items?.[0]?.snippet?.title;
+    if (!title) throw new Error("Canal não encontrado");
+    return { ok: true, detail: `Canal ativo: ${title}` };
+  }
+  if (a.provider === "INSTAGRAM") {
+    const me = await json(await fetch(`https://graph.instagram.com/v21.0/me?fields=user_id,username&access_token=${token}`));
+    return { ok: true, detail: `Conta ativa: @${me.username ?? me.user_id}` };
+  }
+  const u = await json(await fetch("https://open.tiktokapis.com/v2/user/info/?fields=open_id,display_name", { headers: { Authorization: `Bearer ${token}` } }));
+  return { ok: true, detail: `Conta ativa: ${u.data?.user?.display_name ?? a.displayName}` };
+}

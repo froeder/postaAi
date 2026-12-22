@@ -25,16 +25,31 @@ export default function AccountsManager({ mock, configured, callbackBase }: { mo
     const r = await fetch(`/api/accounts/${id}`, { method: "DELETE" });
     if (!r.ok) setErr((await r.json()).error); else load();
   }
+  async function action(id: string, kind: "test" | "refresh") {
+    setErr(""); setMsg("");
+    const r = await fetch(`/api/accounts/${id}/${kind}`, { method: "POST" });
+    const j = await r.json();
+    if (!r.ok) { setErr(j.error ?? "Falha na operação"); load(); return; }
+    setMsg(kind === "test" ? (j.detail ?? "Conexão OK") : "Token renovado com sucesso");
+    load();
+  }
   return (
     <div className="space-y-4">
       <ul className="divide-y divide-slate-800 rounded border border-slate-800">
         {list.length === 0 && <li className="p-3 text-sm text-slate-400">Nenhuma conta conectada.</li>}
         {list.map((a) => (
-          <li key={a.id} className="flex items-center gap-3 p-3 text-sm">
+          <li key={a.id} className="flex flex-wrap items-center gap-3 p-3 text-sm">
             <span className="w-24 font-medium">{PROVIDERS[a.provider]}</span>
             <span>{a.displayName}</span>
-            <span className="text-slate-400">{a.status}</span>
-            <button className={btn2 + " ml-auto"} onClick={() => del(a.id)}>Remover</button>
+            <span className={a.status === "ACTIVE" ? "text-emerald-400" : "text-amber-400"}>{a.status}</span>
+            <span className="text-xs text-slate-400">
+              {a.expiresAt ? `Expira: ${new Date(a.expiresAt).toLocaleString("pt-BR")}` : "Sem expiração"}
+            </span>
+            <div className="ml-auto flex gap-2">
+              <button className={btn2} onClick={() => action(a.id, "test")}>Testar</button>
+              <button className={btn2} onClick={() => action(a.id, "refresh")}>Renovar</button>
+              <button className={btn2} onClick={() => del(a.id)}>Remover</button>
+            </div>
           </li>
         ))}
       </ul>
