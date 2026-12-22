@@ -10,9 +10,9 @@ export async function GET() {
   return NextResponse.json(a);
 }
 
-// Conta simulada (Dry-Run). OAuth real chega na Etapa 4.
+// Conta simulada (Dry-Run). Contas reais entram via /api/oauth/[provider]/start.
 export async function POST(req: Request) {
-  if (!env.mock) return NextResponse.json({ error: "OAuth real disponível na Etapa 4" }, { status: 501 });
+  if (!env.mock) return NextResponse.json({ error: "Mock desativado; use o bot\u00e3o Conectar (OAuth)" }, { status: 501 });
   const { provider, displayName } = await req.json();
   if (!["YOUTUBE", "INSTAGRAM", "TIKTOK"].includes(provider)) return NextResponse.json({ error: "Provider inválido" }, { status: 400 });
   const name = String(displayName || `${provider} (mock)`).slice(0, 80);

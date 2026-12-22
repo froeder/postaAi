@@ -4,13 +4,19 @@ import { PROVIDERS, btn, btn2, input } from "./ui";
 
 type Acc = { id: string; provider: keyof typeof PROVIDERS; displayName: string; status: string; expiresAt: string | null };
 
-export default function AccountsManager({ mock }: { mock: boolean }) {
+export default function AccountsManager({ mock, configured, callbackBase }: { mock: boolean; configured: Record<string, boolean>; callbackBase: string }) {
   const [list, setList] = useState<Acc[]>([]);
   const [provider, setProvider] = useState("YOUTUBE");
   const [name, setName] = useState("");
   const [err, setErr] = useState("");
   const load = () => fetch("/api/accounts").then((r) => r.json()).then(setList);
-  useEffect(() => { load(); }, []);
+  const [msg, setMsg] = useState("");
+  useEffect(() => {
+    load();
+    const q = new URLSearchParams(window.location.search);
+    if (q.get("error")) setErr(q.get("error")!);
+    if (q.get("connected")) setMsg(`Conta conectada: ${q.get("connected")}`);
+  }, []);
   async function add() {
     const r = await fetch("/api/accounts", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ provider, displayName: name }) });
     if (!r.ok) setErr((await r.json()).error); else { setErr(""); setName(""); load(); }
@@ -40,7 +46,19 @@ export default function AccountsManager({ mock }: { mock: boolean }) {
           <input className={input + " max-w-xs"} placeholder="Nome da conta (mock)" value={name} onChange={(e) => setName(e.target.value)} />
           <button className={btn} onClick={add}>Adicionar conta simulada</button>
         </div>
-      ) : <p className="text-sm text-slate-400">Conexão OAuth real será implementada na Etapa 4.</p>}
+      ) : null}
+      <div className="space-y-2">
+        <div className="flex flex-wrap gap-2">
+          {(["youtube", "instagram", "tiktok"] as const).map((s) => (
+            <a key={s} href={configured[s] ? `/api/oauth/${s}/start` : undefined} aria-disabled={!configured[s]}
+               className={btn + (configured[s] ? "" : " pointer-events-none opacity-40")} title={configured[s] ? "" : "Credenciais ausentes no .env"}>
+              Conectar {PROVIDERS[s.toUpperCase() as keyof typeof PROVIDERS]}
+            </a>
+          ))}
+        </div>
+        <p className="text-xs text-slate-500">Redirect URI a cadastrar em cada provedor: <code>{callbackBase}/api/oauth/&lt;youtube|instagram|tiktok&gt;/callback</code></p>
+      </div>
+      {msg && <p className="text-sm text-emerald-400">{msg}</p>}
       {err && <p className="text-sm text-red-400">{err}</p>}
     </div>
   );
