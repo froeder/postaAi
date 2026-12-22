@@ -40,8 +40,8 @@ services:
       TIKTOK_CLIENT_SECRET: ${TIKTOK_CLIENT_SECRET:-}
     volumes:
       - uploads:/data/uploads
-    expose:
-      - "3000"
+    ports:
+      - "3000:3000"
     healthcheck:
       test: ["CMD", "curl", "-fs", "http://localhost:3000/api/health"]
       interval: 30s
