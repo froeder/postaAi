@@ -4,7 +4,7 @@ services:
     restart: unless-stopped
     environment:
       POSTGRES_USER: ${POSTGRES_USER:-reel}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?defina POSTGRES_PASSWORD}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-reel}
       POSTGRES_DB: ${POSTGRES_DB:-reel}
     volumes:
       - pgdata:/var/lib/postgresql/data
@@ -19,10 +19,25 @@ services:
     restart: unless-stopped
     depends_on:
       db: { condition: service_healthy }
-    env_file: [.env]
     environment:
-      DATABASE_URL: postgresql://${POSTGRES_USER:-reel}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB:-reel}
+      DATABASE_URL: postgresql://${POSTGRES_USER:-reel}:${POSTGRES_PASSWORD:-reel}@db:5432/${POSTGRES_DB:-reel}
       UPLOAD_DIR: /data/uploads
+      APP_BASE_URL: ${APP_BASE_URL:-http://localhost:3000}
+      DEFAULT_TIMEZONE: ${DEFAULT_TIMEZONE:-America/Sao_Paulo}
+      ENABLE_MOCK_PUBLISHERS: ${ENABLE_MOCK_PUBLISHERS:-true}
+      ADMIN_EMAIL: ${ADMIN_EMAIL:-}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:-}
+      SESSION_SECRET: ${SESSION_SECRET:-}
+      ENCRYPTION_KEY: ${ENCRYPTION_KEY:-}
+      OMNIROUTE_BASE_URL: ${OMNIROUTE_BASE_URL:-}
+      OMNIROUTE_API_KEY: ${OMNIROUTE_API_KEY:-}
+      OMNIROUTE_MODEL: ${OMNIROUTE_MODEL:-}
+      GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
+      GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:-}
+      META_APP_ID: ${META_APP_ID:-}
+      META_APP_SECRET: ${META_APP_SECRET:-}
+      TIKTOK_CLIENT_KEY: ${TIKTOK_CLIENT_KEY:-}
+      TIKTOK_CLIENT_SECRET: ${TIKTOK_CLIENT_SECRET:-}
     volumes:
       - uploads:/data/uploads
     expose:
@@ -41,10 +56,20 @@ services:
     depends_on:
       db: { condition: service_healthy }
       app: { condition: service_healthy }
-    env_file: [.env]
     environment:
-      DATABASE_URL: postgresql://${POSTGRES_USER:-reel}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB:-reel}
+      DATABASE_URL: postgresql://${POSTGRES_USER:-reel}:${POSTGRES_PASSWORD:-reel}@db:5432/${POSTGRES_DB:-reel}
       UPLOAD_DIR: /data/uploads
+      APP_BASE_URL: ${APP_BASE_URL:-http://localhost:3000}
+      DEFAULT_TIMEZONE: ${DEFAULT_TIMEZONE:-America/Sao_Paulo}
+      ENABLE_MOCK_PUBLISHERS: ${ENABLE_MOCK_PUBLISHERS:-true}
+      SESSION_SECRET: ${SESSION_SECRET:-}
+      ENCRYPTION_KEY: ${ENCRYPTION_KEY:-}
+      GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
+      GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:-}
+      META_APP_ID: ${META_APP_ID:-}
+      META_APP_SECRET: ${META_APP_SECRET:-}
+      TIKTOK_CLIENT_KEY: ${TIKTOK_CLIENT_KEY:-}
+      TIKTOK_CLIENT_SECRET: ${TIKTOK_CLIENT_SECRET:-}
     volumes:
       - uploads:/data/uploads
 
