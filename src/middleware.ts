@@ -1,5 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { jwtVerify } from "jose";
+import { integrationAllowed } from "./lib/integration";
 
 const PUBLIC = ["/login", "/api/auth/login", "/api/media/public/", "/api/health", "/_next", "/favicon", "/tiktokba54QQYe2GwxHeEn0dslrlbOYRnLG6oS.txt"];
 
@@ -16,6 +17,7 @@ export async function middleware(req: NextRequest) {
     } catch {}
   }
   if (ok) return NextResponse.next();
+  if (await integrationAllowed(req.method, pathname, req.headers.get("authorization"))) return NextResponse.next();
 
   if (pathname.startsWith("/api/")) {
     return NextResponse.json({ error: "Não autenticado" }, { status: 401 });

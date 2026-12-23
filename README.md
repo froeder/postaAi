@@ -104,7 +104,17 @@ Substitua `https://reels.seudominio.com` pela sua `APP_BASE_URL`.
 
 ---
 
-## 4. Scripts úteis
+## 4. Integração com outros serviços (twitch-shorts)
+
+Com `INTEGRATION_TOKEN` definido (mínimo de 32 caracteres; gere com `openssl rand -hex 32`), outro serviço pode agendar e publicar enviando `Authorization: Bearer <token>`. Sem a variável, a integração fica desligada.
+
+O token só libera: listar contas, enviar mídia e criar, ver, editar, cancelar ou repetir posts. Configurações e conexão de contas continuam exigindo login.
+
+No **twitch-shorts**, coloque o mesmo valor em `POSTAAI_TOKEN` e o endereço deste app em `POSTAAI_URL` (no mesmo servidor: `http://host.docker.internal:3000`).
+
+---
+
+## 5. Scripts úteis
 
 ```bash
 npm run dev       # servidor Next.js em desenvolvimento
