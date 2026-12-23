@@ -13,20 +13,48 @@ export const tiktokPublisher: Publisher = {
     const total = Math.max(1, Math.floor(size / chunk));
     const tags = target.tags.map((t) => "#" + t.replace(/^#/, "").replace(/\s+/g, "")).join(" ");
     const title = [target.title || target.description, tags].filter(Boolean).join(" ").slice(0, 2200);
-    const init = await httpJson<{ data: { publish_id: string; upload_url: string }; error?: { code: string; message: string } }>(
-      "https://open.tiktokapis.com/v2/post/publish/video/init/",
-      {
+    const sourceInfo = { source: "FILE_UPLOAD", video_size: size, chunk_size: chunk, total_chunk_count: total };
+    const headers = { Authorization: `Bearer ${accessToken}`, "Content-Type": "application/json; charset=UTF-8" };
+
+    type InitRes = { data: { publish_id: string; upload_url: string }; error?: { code: string; message: string } };
+    let init: InitRes;
+    let inbox = o.mode === "inbox";
+
+    if (!inbox) {
+      try {
+        init = await httpJson<InitRes>("https://open.tiktokapis.com/v2/post/publish/video/init/", {
+          method: "POST",
+          headers,
+          body: JSON.stringify({
+            post_info: { title, privacy_level: o.privacy ?? "SELF_ONLY", disable_duet: !!o.disableDuet, disable_comment: !!o.disableComment, disable_stitch: !!o.disableStitch },
+            source_info: sourceInfo,
+          }),
+        });
+      } catch (e) {
+        const msg = (e as Error).message;
+        if (/403|unaudited_client|content-sharing-guidelines|scope_not_authorized/i.test(msg)) {
+          await ctx.log("warn", "Direct Post bloqueado (app não auditado / conta pública); enviando para Inbox (Rascunhos) do TikTok");
+          inbox = true;
+          init = await httpJson<InitRes>("https://open.tiktokapis.com/v2/post/publish/inbox/video/init/", {
+            method: "POST",
+            headers,
+            body: JSON.stringify({ source_info: sourceInfo }),
+          });
+        } else {
+          throw e;
+        }
+      }
+    } else {
+      init = await httpJson<InitRes>("https://open.tiktokapis.com/v2/post/publish/inbox/video/init/", {
         method: "POST",
-        headers: { Authorization: `Bearer ${accessToken}`, "Content-Type": "application/json; charset=UTF-8" },
-        body: JSON.stringify({
-          post_info: { title, privacy_level: o.privacy ?? "SELF_ONLY", disable_duet: !!o.disableDuet, disable_comment: !!o.disableComment, disable_stitch: !!o.disableStitch },
-          source_info: { source: "FILE_UPLOAD", video_size: size, chunk_size: chunk, total_chunk_count: total },
-        }),
-      },
-    );
+        headers,
+        body: JSON.stringify({ source_info: sourceInfo }),
+      });
+    }
+
     if (init.error && init.error.code !== "ok") throw new PermanentError(`TikTok: ${init.error.code} ${init.error.message}`);
     const { publish_id, upload_url } = init.data;
-    await ctx.log("info", "Enviando ao TikTok", { publish_id, chunks: total });
+    await ctx.log("info", inbox ? "Enviando para Inbox (Rascunhos) do TikTok" : "Enviando ao TikTok", { publish_id, chunks: total });
     const fh = await open(media.path, "r");
     try {
       for (let i = 0; i < total; i++) {
@@ -45,6 +73,10 @@ export const tiktokPublisher: Publisher = {
         { method: "POST", headers: { Authorization: `Bearer ${accessToken}`, "Content-Type": "application/json" }, body: JSON.stringify({ publish_id }) },
       );
       if (s.data.status === "PUBLISH_COMPLETE") return { externalId: s.data.publicaly_available_post_id?.[0] ?? publish_id };
+      if (s.data.status === "SEND_TO_USER_INBOX") {
+        await ctx.log("info", "Vídeo enviado para a Caixa de Entrada (Rascunhos) do app TikTok — abra a notificação no celular para finalizar");
+        return { externalId: publish_id };
+      }
       if (s.data.status === "FAILED") throw new PermanentError(`TikTok falhou: ${s.data.fail_reason ?? "desconhecido"}`);
     }
     throw new Error("Timeout aguardando publicação no TikTok");

@@ -11,7 +11,8 @@ export type TokenSet = { accessToken: string; refreshToken?: string; expiresAt?:
 async function json(r: Response) {
   const t = await r.text();
   let j: any; try { j = JSON.parse(t); } catch { j = { raw: t }; }
-  if (!r.ok || j.error) throw new Error(`OAuth HTTP ${r.status}: ${(j.error_description ?? j.error?.message ?? j.error ?? t).toString().slice(0, 300)}`);
+  const hasErr = Boolean(j.error && (typeof j.error !== "object" || j.error.code !== "ok"));
+  if (!r.ok || hasErr) throw new Error(`OAuth HTTP ${r.status}: ${(j.error_description ?? j.error?.message ?? (typeof j.error === "string" ? j.error : j.error?.code) ?? t).toString().slice(0, 300)}`);
   return j;
 }
 const form = (o: Record<string, string>) => ({ method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded" }, body: new URLSearchParams(o) }) as RequestInit;
