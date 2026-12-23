@@ -1,0 +1,157 @@
+From 79d0fd6bd1b0c112dbfa71ab787a83f4ac526378 Mon Sep 17 00:00:00 2001
+From: froeder <13968408+froeder@users.noreply.github.com>
+Date: Tue, 22 Dec 2026 21:30:02 -0300
+Subject: [PATCH] feat: acesso por token (INTEGRATION_TOKEN) para o
+ twitch-shorts agendar e publicar
+
+---
+ .env.example              |  4 ++++
+ README.md                 | 12 +++++++++++-
+ docker-compose.yml        |  1 +
+ src/lib/integration.ts    | 28 ++++++++++++++++++++++++++++
+ src/middleware.ts         |  2 ++
+ tests/integration.test.ts | 28 ++++++++++++++++++++++++++++
+ 6 files changed, 74 insertions(+), 1 deletion(-)
+ create mode 100644 src/lib/integration.ts
+ create mode 100644 tests/integration.test.ts
+
+diff --git a/.env.example b/.env.example
+index 1948f98..447ea4b 100644
+--- a/.env.example
++++ b/.env.example
+@@ -11,6 +11,10 @@ ADMIN_PASSWORD=troque-esta-senha
+ # openssl rand -base64 48
+ SESSION_SECRET=troque-por-um-segredo-longo-e-aleatorio
+ 
++# ============ Integração (ex.: twitch-shorts publica por aqui) ============
++# Vazio = desligada. Mínimo de 32 caracteres: openssl rand -hex 32
++INTEGRATION_TOKEN=
++
+ # ============ Criptografia dos tokens OAuth (AES-256-GCM) ============
+ # openssl rand -base64 32
+ ENCRYPTION_KEY=
+diff --git a/README.md b/README.md
+index cfb7b0e..00c3773 100644
+--- a/README.md
++++ b/README.md
+@@ -104,7 +104,17 @@ Substitua `https://reels.seudominio.com` pela sua `APP_BASE_URL`.
+ 
+ ---
+ 
+-## 4. Scripts úteis
++## 4. Integração com outros serviços (twitch-shorts)
++
++Com `INTEGRATION_TOKEN` definido (mínimo de 32 caracteres; gere com `openssl rand -hex 32`), outro serviço pode agendar e publicar enviando `Authorization: Bearer <token>`. Sem a variável, a integração fica desligada.
++
++O token só libera: listar contas, enviar mídia e criar, ver, editar, cancelar ou repetir posts. Configurações e conexão de contas continuam exigindo login.
++
++No **twitch-shorts**, coloque o mesmo valor em `POSTAAI_TOKEN` e o endereço deste app em `POSTAAI_URL` (no mesmo servidor: `http://host.docker.internal:3000`).
++
++---
++
++## 5. Scripts úteis
+ 
+ ```bash
+ npm run dev       # servidor Next.js em desenvolvimento
+diff --git a/docker-compose.yml b/docker-compose.yml
+index 4c92ecd..a93b3f8 100644
+--- a/docker-compose.yml
++++ b/docker-compose.yml
+@@ -29,6 +29,7 @@ services:
+       ADMIN_PASSWORD: ${ADMIN_PASSWORD:-}
+       SESSION_SECRET: ${SESSION_SECRET:-}
+       ENCRYPTION_KEY: ${ENCRYPTION_KEY:-}
++      INTEGRATION_TOKEN: ${INTEGRATION_TOKEN:-}
+       OMNIROUTE_BASE_URL: ${OMNIROUTE_BASE_URL:-}
+       OMNIROUTE_API_KEY: ${OMNIROUTE_API_KEY:-}
+       OMNIROUTE_MODEL: ${OMNIROUTE_MODEL:-}
+diff --git a/src/lib/integration.ts b/src/lib/integration.ts
+new file mode 100644
+index 0000000..4e032f1
+--- /dev/null
++++ b/src/lib/integration.ts
+@@ -0,0 +1,28 @@
++// Acesso por token para outros serviços (ex.: twitch-shorts). Roda também no middleware (edge): só Web APIs aqui.
++const MIN_TOKEN = 32;
++
++// Só o necessário para agendar/publicar. Configurações, OAuth e tokens das contas ficam de fora.
++const ALLOWED: [method: string, path: RegExp][] = [
++  ["GET", /^\/api\/accounts$/],
++  ["POST", /^\/api\/media\/upload$/],
++  ["GET", /^\/api\/posts$/],
++  ["POST", /^\/api\/posts$/],
++  ["GET", /^\/api\/posts\/[a-z0-9]+$/],
++  ["PUT", /^\/api\/posts\/[a-z0-9]+$/],
++  ["DELETE", /^\/api\/posts\/[a-z0-9]+$/],
++  ["POST", /^\/api\/posts\/[a-z0-9]+\/retry$/],
++];
++
++async function digest(s: string) {
++  return new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(s)));
++}
++
++export async function integrationAllowed(method: string, path: string, authorization: string | null, token = process.env.INTEGRATION_TOKEN): Promise<boolean> {
++  if (!token || token.length < MIN_TOKEN) return false; // sem token (ou token fraco) = integração desligada
++  const sent = authorization?.match(/^Bearer (.+)$/)?.[1];
++  if (!sent) return false;
++  const [a, b] = await Promise.all([digest(sent), digest(token)]);
++  let diff = 0;
++  for (let i = 0; i < a.length; i++) diff |= a[i] ^ b[i];
++  return diff === 0 && ALLOWED.some(([m, re]) => m === method && re.test(path));
++}
+diff --git a/src/middleware.ts b/src/middleware.ts
+index 29a18f7..7098242 100644
+--- a/src/middleware.ts
++++ b/src/middleware.ts
+@@ -1,5 +1,6 @@
+ import { NextResponse, type NextRequest } from "next/server";
+ import { jwtVerify } from "jose";
++import { integrationAllowed } from "./lib/integration";
+ 
+ const PUBLIC = ["/login", "/api/auth/login", "/api/media/public/", "/api/health", "/_next", "/favicon", "/tiktokba54QQYe2GwxHeEn0dslrlbOYRnLG6oS.txt"];
+ 
+@@ -16,6 +17,7 @@ export async function middleware(req: NextRequest) {
+     } catch {}
+   }
+   if (ok) return NextResponse.next();
++  if (await integrationAllowed(req.method, pathname, req.headers.get("authorization"))) return NextResponse.next();
+ 
+   if (pathname.startsWith("/api/")) {
+     return NextResponse.json({ error: "Não autenticado" }, { status: 401 });
+diff --git a/tests/integration.test.ts b/tests/integration.test.ts
+new file mode 100644
+index 0000000..f270a78
+--- /dev/null
++++ b/tests/integration.test.ts
+@@ -0,0 +1,28 @@
++import { describe, expect, it } from "vitest";
++import { integrationAllowed } from "../src/lib/integration";
++
++const T = "t".repeat(40);
++const ok = (m: string, p: string, h: string | null = `Bearer ${T}`, t: string | undefined = T) => integrationAllowed(m, p, h, t);
++
++describe("integrationAllowed", () => {
++  it("libera as rotas de publicação com o token certo", async () => {
++    expect(await ok("GET", "/api/accounts")).toBe(true);
++    expect(await ok("POST", "/api/media/upload")).toBe(true);
++    expect(await ok("POST", "/api/posts")).toBe(true);
++    expect(await ok("PUT", "/api/posts/cabc123")).toBe(true);
++    expect(await ok("POST", "/api/posts/cabc123/retry")).toBe(true);
++  });
++  it("recusa token errado, ausente ou fraco", async () => {
++    expect(await ok("GET", "/api/accounts", `Bearer ${T}x`)).toBe(false);
++    expect(await ok("GET", "/api/accounts", null)).toBe(false);
++    expect(await ok("GET", "/api/accounts", "Bearer ", "")).toBe(false);
++    expect(await ok("GET", "/api/accounts", "Bearer curto", "curto")).toBe(false);
++  });
++  it("não libera configurações, OAuth nem exclusão de conta", async () => {
++    expect(await ok("PUT", "/api/settings")).toBe(false);
++    expect(await ok("GET", "/api/oauth/youtube/start")).toBe(false);
++    expect(await ok("DELETE", "/api/accounts/cabc")).toBe(false);
++    expect(await ok("POST", "/api/accounts")).toBe(false);
++    expect(await ok("GET", "/dashboard")).toBe(false);
++  });
++});
+-- 
+2.43.0
+
