@@ -40,6 +40,8 @@ services:
       META_CONFIG_ID: ${META_CONFIG_ID:-}
       TIKTOK_CLIENT_KEY: ${TIKTOK_CLIENT_KEY:-}
       TIKTOK_CLIENT_SECRET: ${TIKTOK_CLIENT_SECRET:-}
+    extra_hosts:
+      - "host.docker.internal:host-gateway" # alcança o OmniRoute no mesmo servidor
     volumes:
       - uploads:/data/uploads
     ports:
@@ -76,6 +78,8 @@ services:
       META_CONFIG_ID: ${META_CONFIG_ID:-}
       TIKTOK_CLIENT_KEY: ${TIKTOK_CLIENT_KEY:-}
       TIKTOK_CLIENT_SECRET: ${TIKTOK_CLIENT_SECRET:-}
+    extra_hosts:
+      - "host.docker.internal:host-gateway" # alcança o OmniRoute no mesmo servidor
     volumes:
       - uploads:/data/uploads
 
