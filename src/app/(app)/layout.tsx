@@ -7,6 +7,7 @@ import LogoutButton from "@/components/LogoutButton";
 const links = [
   ["/dashboard", "Dashboard"],
   ["/posts/new", "Novo vídeo"],
+  ["/comments", "Comentários"],
   ["/accounts", "Contas"],
   ["/settings", "Configurações"],
 ];
