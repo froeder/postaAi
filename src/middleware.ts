@@ -2,7 +2,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import { jwtVerify } from "jose";
 import { integrationAllowed } from "./lib/integration";
 
-const PUBLIC = ["/login", "/api/auth/login", "/api/media/public/", "/api/health", "/_next", "/favicon", "/tiktokba54QQYe2GwxHeEn0dslrlbOYRnLG6oS.txt"];
+const PUBLIC = ["/login", "/api/auth/login", "/api/media/public/", "/api/health", "/_next", "/favicon", "/manifest.webmanifest", "/sw.js", "/app-icon-", "/tiktokba54QQYe2GwxHeEn0dslrlbOYRnLG6oS.txt"];
 
 export async function middleware(req: NextRequest) {
   const { pathname } = req.nextUrl;

@@ -64,6 +64,11 @@ O repositório já inclui `Dockerfile` multi-stage (com `ffmpeg` instalado) e `d
    - Com ambos na mesma rede Docker, use o nome do serviço/container em `OMNIROUTE_BASE_URL` (ex.: `http://omniroute:20128/v1`). Se estiverem em redes separadas, use a URL HTTPS pública do OmniRoute.
 6. Faça o **Deploy**. O `app` executa `npx prisma migrate deploy` automaticamente na inicialização e expõe `/api/health` como healthcheck.
 
+### Instalar como app
+Com o app aberto pelo endereço HTTPS:
+- **Android / Chrome / Edge:** botão **Instalar app** no topo, ou menu ⋮ → *Instalar app*.
+- **iPhone:** no Safari, Compartilhar → *Adicionar à Tela de Início*.
+
 ---
 
 ## 3. Credenciais OAuth e URLs de Callback
