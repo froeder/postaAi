@@ -9,9 +9,10 @@ export const commentSettingsSchema = z.object({
   syncHours: z.number().int().min(1).max(24),
   gapMinutes: z.number().int().min(2).max(120),
   tone: z.string().trim().max(1000),
+  context: z.string().trim().max(6000).default(""),
 });
 export type CommentSettings = z.infer<typeof commentSettingsSchema>;
-const DEFAULTS: CommentSettings = { enabled: false, autoPraise: false, syncHours: 2, gapMinutes: 5, tone: DEFAULT_TONE };
+const DEFAULTS: CommentSettings = { enabled: false, autoPraise: false, syncHours: 2, gapMinutes: 5, tone: DEFAULT_TONE, context: "" };
 
 /** Controle do worker: horários em ms (epoch). */
 export type CommentState = { lastSync: number; lastSend: number; syncRequested: number; error: string | null; warning: string | null };

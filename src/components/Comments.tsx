@@ -7,7 +7,7 @@ type Comment = {
   id: string; username: string; text: string; mediaCaption: string; mediaUrl: string | null; commentedAt: string;
   category: string | null; reply: string; status: Status; lastError: string | null; approvedAt: string | null; repliedAt: string | null;
 };
-type Settings = { enabled: boolean; autoPraise: boolean; syncHours: number; gapMinutes: number; tone: string };
+type Settings = { enabled: boolean; autoPraise: boolean; syncHours: number; gapMinutes: number; tone: string; context: string };
 type State = { lastSync: number; lastSend: number; syncRequested: number; error: string | null; warning: string | null };
 
 const TABS = [
@@ -25,6 +25,7 @@ export default function Comments() {
   const [data, setData] = useState<{ settings: Settings; state: State; comments: Comment[] } | null>(null);
   const [tab, setTab] = useState<(typeof TABS)[number]["key"]>("todo");
   const [drafts, setDrafts] = useState<Record<string, string>>({});
+  const [hints, setHints] = useState<Record<string, string>>({});
   const [form, setForm] = useState<Settings | null>(null);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [busy, setBusy] = useState("");
@@ -51,6 +52,11 @@ export default function Comments() {
       return true;
     } catch { setMsg({ ok: false, text: "Sem conexão com o servidor." }); return false; }
     finally { await load(); setBusy(""); }
+  }
+
+  async function suggest(id: string) {
+    if (!(await call(`ai-${id}`, `/api/comments/${id}/suggest`, "POST", { hint: hints[id] ?? "" }))) return;
+    setDrafts(({ [id]: _, ...rest }) => rest); // mostra a sugestão nova no lugar do que estava digitado
   }
 
   if (!data) return <p className="text-sm text-slate-400">{msg?.text ?? "Carregando…"}</p>;
@@ -81,6 +87,11 @@ export default function Comments() {
           <label>Buscar a cada (horas)<input type="number" min={1} max={24} className={input} value={cfg.syncHours} onChange={(e) => edit({ syncHours: Number(e.target.value) })} /></label>
           <label>Entre respostas (minutos)<input type="number" min={2} max={120} className={input} value={cfg.gapMinutes} onChange={(e) => edit({ gapMinutes: Number(e.target.value) })} /></label>
         </div>
+        <label className="block text-sm">Sobre o canal e os jogos
+          <span className="block text-xs text-slate-400">A IA consulta isto antes de responder. Diga qual jogo é, a versão, os mods e as respostas para as perguntas que mais aparecem.</span>
+          <textarea rows={6} maxLength={6000} className={input} value={cfg.context} onChange={(e) => edit({ context: e.target.value })}
+            placeholder={"Ex.: Jogo Project Zomboid, build 42, com mods.\nMods que uso: ...\nMeu personagem: traços ...\nLives: terça e quinta, 20h"} />
+        </label>
         <label className="block text-sm">Seu jeito de falar<textarea rows={2} className={input} value={cfg.tone} onChange={(e) => edit({ tone: e.target.value })} /></label>
         <div className="flex flex-wrap items-center gap-3">
           <button className={btn} disabled={!form || !!busy} onClick={async () => { if (await call("cfg", "/api/comments/settings", "PUT", cfg, "Salvo.")) setForm(null); }}>Salvar</button>
@@ -126,6 +137,11 @@ export default function Comments() {
                   <div className="flex gap-2">
                     <button className={btn} disabled={!text.trim() || !!busy} onClick={() => call(c.id, `/api/comments/${c.id}`, "PATCH", { action: "approve", reply: text }, "Aprovado. Entrou na fila.")}>Aprovar</button>
                     <button className={btn2} disabled={!!busy} onClick={() => call(c.id, `/api/comments/${c.id}`, "PATCH", { action: "ignore" })}>Ignorar</button>
+                  </div>
+                  <div className="flex gap-2">
+                    <input className={input + " min-w-0"} aria-label="Dica para a IA" placeholder="Dica para a IA (opcional)" maxLength={1000} value={hints[c.id] ?? ""}
+                      onChange={(e) => setHints((h) => ({ ...h, [c.id]: e.target.value }))} />
+                    <button className={btn2 + " shrink-0"} disabled={!!busy} onClick={() => suggest(c.id)}>{busy === `ai-${c.id}` ? "Pensando…" : "Gerar de novo"}</button>
                   </div>
                 </>
               ) : (

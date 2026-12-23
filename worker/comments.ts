@@ -54,11 +54,11 @@ async function fetchAccount(a: SocialAccount): Promise<{ added: number; warning:
 
 /** Pede sugestão à IA para o que ainda não foi analisado. */
 async function suggestPending() {
-  const { tone, autoPraise } = await getCommentSettings();
+  const { tone, context, autoPraise } = await getCommentSettings();
   for (;;) {
     const items = await db.igComment.findMany({ where: { status: "PENDING", category: null }, orderBy: { commentedAt: "asc" }, take: BATCH });
     if (!items.length) return;
-    const out = await suggestReplies(items, tone);
+    const out = await suggestReplies(items, { tone, context });
     for (let i = 0; i < items.length; i++) {
       const s = out[i] ?? { category: "serio" as const, reply: "" }; // a IA pulou: fica para a pessoa
       const auto = autoPraise && canAutoReply(s.category, s.reply);
