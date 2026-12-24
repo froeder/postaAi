@@ -4,6 +4,7 @@ import { unlink } from "node:fs/promises";
 import { db } from "@/lib/db";
 import { buildData, parse } from "@/lib/posts";
 import { ser } from "@/lib/serialize";
+import { WorkspaceError } from "@/lib/workspace";
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
@@ -20,13 +21,15 @@ export async function PUT(req: Request, { params }: { params: { id: string } }) 
     const cur = await db.post.findUnique({ where: { id: params.id } });
     if (!cur) return NextResponse.json({ error: "Não encontrado" }, { status: 404 });
     if (cur.status === "PROCESSING" || cur.status === "PUBLISHED") return NextResponse.json({ error: "Post não pode ser editado neste status" }, { status: 409 });
-    const d = await buildData(parse(await req.json()));
+    // O post continua no perfil em que foi criado; contas de destino precisam ser desse perfil.
+    const d = await buildData(parse(await req.json()), cur.workspaceId);
     const post = await db.$transaction(async (tx) => {
       await tx.postTarget.deleteMany({ where: { postId: params.id } });
       return tx.post.update({ where: { id: params.id }, data: { ...d.post, targets: { create: d.targets } }, include: { targets: true } });
     });
     return NextResponse.json(ser(post));
   } catch (e) {
+    if (e instanceof WorkspaceError) return NextResponse.json({ error: e.message }, { status: e.status });
     const msg = e instanceof ZodError ? e.issues.map((i) => `${i.path.join(".")}: ${i.message}`).join("; ") : (e as Error).message;
     return NextResponse.json({ error: msg }, { status: 400 });
   }

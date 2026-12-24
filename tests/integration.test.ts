@@ -7,6 +7,7 @@ const ok = (m: string, p: string, h: string | null = `Bearer ${T}`, t: string | 
 describe("integrationAllowed", () => {
   it("libera as rotas de publicação com o token certo", async () => {
     expect(await ok("GET", "/api/accounts")).toBe(true);
+    expect(await ok("GET", "/api/workspaces")).toBe(true);
     expect(await ok("POST", "/api/media/upload")).toBe(true);
     expect(await ok("POST", "/api/posts")).toBe(true);
     expect(await ok("PUT", "/api/posts/cabc123")).toBe(true);
@@ -23,6 +24,10 @@ describe("integrationAllowed", () => {
     expect(await ok("GET", "/api/oauth/youtube/start")).toBe(false);
     expect(await ok("DELETE", "/api/accounts/cabc")).toBe(false);
     expect(await ok("POST", "/api/accounts")).toBe(false);
+    expect(await ok("PATCH", "/api/accounts/cabc")).toBe(false);
+    expect(await ok("POST", "/api/workspaces")).toBe(false);
+    expect(await ok("POST", "/api/workspaces/active")).toBe(false);
+    expect(await ok("DELETE", "/api/workspaces/cabc")).toBe(false);
     expect(await ok("GET", "/dashboard")).toBe(false);
   });
 });

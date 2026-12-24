@@ -23,7 +23,7 @@ function fromLocalInput(v: string, tz: string) {
   return new Date(asUtc - (shown - asUtc)).toISOString();
 }
 
-export default function PostForm({ init, tz }: { init?: PostInit; tz: string }) {
+export default function PostForm({ init, tz, workspaceId }: { init?: PostInit; tz: string; workspaceId?: string }) {
   const router = useRouter();
   const [accounts, setAccounts] = useState<Acc[]>([]);
   const [media, setMedia] = useState<MediaT | null>(init?.media ?? null);
@@ -47,7 +47,11 @@ export default function PostForm({ init, tz }: { init?: PostInit; tz: string }) 
   const [aiBusy, setAiBusy] = useState(false);
   const [aiErr, setAiErr] = useState("");
 
-  useEffect(() => { fetch("/api/accounts").then((r) => r.json()).then(setAccounts); }, []);
+  useEffect(() => {
+    // Edição usa o perfil do post (pode diferir do perfil ativo); criação usa o perfil ativo.
+    const url = workspaceId ? `/api/accounts?workspaceId=${encodeURIComponent(workspaceId)}` : "/api/accounts";
+    fetch(url).then((r) => r.json()).then((j) => setAccounts(Array.isArray(j) ? j : [])).catch(() => setErr("Falha ao carregar contas"));
+  }, [workspaceId]);
 
   function upload(file: File, asCover = false) {
     setErr(""); setProgress(0);

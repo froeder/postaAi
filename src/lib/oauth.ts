@@ -194,18 +194,28 @@ export async function getAccessToken(accountId: string, force = false): Promise<
   }
 }
 
-export async function saveAccount(provider: Provider, t: TokenSet) {
+/**
+ * Grava/atualiza a conta conectada. Conta já existente (mesmo provider+externalId) apenas renova os tokens e
+ * permanece no perfil onde já estava — evita que posts de outro perfil passem a apontar para conta "alheia".
+ */
+export async function saveAccount(provider: Provider, t: TokenSet, workspaceId: string) {
   const data = {
     displayName: t.displayName, accessTokenEnc: encrypt(t.accessToken), expiresAt: t.expiresAt ?? null,
     scopes: t.scopes ?? "", meta: (t.meta ?? undefined) as object | undefined, status: "ACTIVE",
   };
   const existing = await db.socialAccount.findUnique({ where: { provider_externalId: { provider, externalId: t.externalId } } });
   if (existing) {
-    return db.socialAccount.update({ where: { id: existing.id }, data: { ...data, refreshTokenEnc: t.refreshToken ? encrypt(t.refreshToken) : undefined } });
+    return db.socialAccount.update({
+      where: { id: existing.id },
+      data: { ...data, refreshTokenEnc: t.refreshToken ? encrypt(t.refreshToken) : undefined },
+      include: { workspace: { select: { id: true, name: true } } },
+    });
   }
-  return db.socialAccount.create({ data: { provider, externalId: t.externalId, ...data, refreshTokenEnc: t.refreshToken ? encrypt(t.refreshToken) : null } });
+  return db.socialAccount.create({
+    data: { provider, externalId: t.externalId, workspaceId, ...data, refreshTokenEnc: t.refreshToken ? encrypt(t.refreshToken) : null },
+    include: { workspace: { select: { id: true, name: true } } },
+  });
 }
-
 export async function testAccountConnection(accountId: string): Promise<{ ok: boolean; detail: string }> {
   const a = await db.socialAccount.findUniqueOrThrow({ where: { id: accountId } });
   if (a.externalId.startsWith("mock-")) return { ok: true, detail: "Conta simulada (mock)" };

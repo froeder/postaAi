@@ -36,8 +36,20 @@ model Setting {
   value Json
 }
 
+model Workspace {
+  id        String          @id @default(cuid())
+  name      String
+  color     String          @default("#6366f1")
+  createdAt DateTime        @default(now())
+  updatedAt DateTime        @updatedAt
+  accounts  SocialAccount[]
+  posts     Post[]
+}
+
 model SocialAccount {
   id              String       @id @default(cuid())
+  workspaceId     String
+  workspace       Workspace    @relation(fields: [workspaceId], references: [id])
   provider        Provider
   externalId      String
   displayName     String
@@ -52,6 +64,7 @@ model SocialAccount {
   targets         PostTarget[]
 
   @@unique([provider, externalId])
+  @@index([workspaceId])
 }
 
 model Media {
@@ -71,6 +84,8 @@ model Media {
 
 model Post {
   id              String       @id @default(cuid())
+  workspaceId     String
+  workspace       Workspace    @relation(fields: [workspaceId], references: [id])
   mediaId         String
   media           Media        @relation(fields: [mediaId], references: [id])
   baseTitle       String
@@ -84,6 +99,7 @@ model Post {
   targets         PostTarget[]
 
   @@index([status, scheduledAt])
+  @@index([workspaceId, scheduledAt])
 }
 
 model PostTarget {

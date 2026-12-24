@@ -112,6 +112,8 @@ O token só libera: listar contas, enviar mídia e criar, ver, editar, cancelar 
 
 No **twitch-shorts**, coloque o mesmo valor em `POSTAAI_TOKEN` e o endereço deste app em `POSTAAI_URL` (no mesmo servidor: `http://host.docker.internal:3000`).
 
+**Perfis:** o painel suporta vários perfis (troca pelo seletor no topo, como no Instagram); cada um tem suas próprias redes e posts. Na integração, envie `X-Workspace-Id: <id>` (liste os ids em `GET /api/workspaces`) para restringir contas/posts a um perfil. Sem o header o comportamento antigo é mantido: `GET /api/accounts` devolve todas as contas (com `workspaceId`) e o post é criado no perfil das contas de destino — que precisam ser todas do mesmo perfil.
+
 ---
 
 ## 5. Scripts úteis

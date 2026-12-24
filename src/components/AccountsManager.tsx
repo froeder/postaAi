@@ -3,19 +3,22 @@ import { useEffect, useState } from "react";
 import { PROVIDERS, btn, btn2, input } from "./ui";
 
 type Acc = { id: string; provider: keyof typeof PROVIDERS; displayName: string; status: string; expiresAt: string | null };
+type Ws = { id: string; name: string };
 
-export default function AccountsManager({ mock, configured, callbackBase }: { mock: boolean; configured: Record<string, boolean>; callbackBase: string }) {
+export default function AccountsManager({ mock, configured, callbackBase, activeWorkspaceId }: { mock: boolean; configured: Record<string, boolean>; callbackBase: string; activeWorkspaceId: string }) {
   const [list, setList] = useState<Acc[]>([]);
+  const [workspaces, setWorkspaces] = useState<Ws[]>([]);
   const [provider, setProvider] = useState("YOUTUBE");
   const [name, setName] = useState("");
   const [err, setErr] = useState("");
-  const load = () => fetch("/api/accounts").then((r) => r.json()).then(setList);
+  const load = () => fetch("/api/accounts").then((r) => r.json()).then((j) => setList(Array.isArray(j) ? j : [])).catch(() => setErr("Falha ao carregar contas"));
   const [msg, setMsg] = useState("");
   useEffect(() => {
     load();
+    fetch("/api/workspaces").then((r) => r.json()).then((j) => setWorkspaces(Array.isArray(j?.workspaces) ? j.workspaces : [])).catch(() => {});
     const q = new URLSearchParams(window.location.search);
     if (q.get("error")) setErr(q.get("error")!);
-    if (q.get("connected")) setMsg(`Conta conectada: ${q.get("connected")}`);
+    if (q.get("connected")) setMsg(`Conta conectada: ${q.get("connected")}${q.get("note") ? ` — ${q.get("note")}` : ""}`);
   }, []);
   async function add() {
     const r = await fetch("/api/accounts", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ provider, displayName: name }) });
@@ -24,6 +27,17 @@ export default function AccountsManager({ mock, configured, callbackBase }: { mo
   async function del(id: string) {
     const r = await fetch(`/api/accounts/${id}`, { method: "DELETE" });
     if (!r.ok) setErr((await r.json()).error); else load();
+  }
+  async function move(id: string, workspaceId: string) {
+    if (!workspaceId) return;
+    const dest = workspaces.find((w) => w.id === workspaceId)?.name ?? "outro perfil";
+    if (!confirm(`Mover esta conta para "${dest}"?`)) return;
+    setErr(""); setMsg("");
+    const r = await fetch(`/api/accounts/${id}`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ workspaceId }) });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) { setErr(j.error ?? "Falha ao mover"); return; }
+    setMsg(`Conta movida para "${dest}"`);
+    load();
   }
   async function action(id: string, kind: "test" | "refresh") {
     setErr(""); setMsg("");
@@ -36,7 +50,7 @@ export default function AccountsManager({ mock, configured, callbackBase }: { mo
   return (
     <div className="space-y-4">
       <ul className="divide-y divide-slate-800 rounded border border-slate-800">
-        {list.length === 0 && <li className="p-3 text-sm text-slate-400">Nenhuma conta conectada.</li>}
+        {list.length === 0 && <li className="p-3 text-sm text-slate-400">Nenhuma conta conectada neste perfil.</li>}
         {list.map((a) => (
           <li key={a.id} className="flex flex-wrap items-center gap-3 p-3 text-sm">
             <span className="w-24 font-medium">{PROVIDERS[a.provider]}</span>
@@ -48,6 +62,12 @@ export default function AccountsManager({ mock, configured, callbackBase }: { mo
             <div className="ml-auto flex gap-2">
               <button className={btn2} onClick={() => action(a.id, "test")}>Testar</button>
               <button className={btn2} onClick={() => action(a.id, "refresh")}>Renovar</button>
+              {workspaces.length > 1 && (
+                <select className={input + " w-auto"} value="" onChange={(e) => move(a.id, e.target.value)} aria-label="Mover para perfil">
+                  <option value="">Mover para…</option>
+                  {workspaces.filter((w) => w.id !== activeWorkspaceId).map((w) => <option key={w.id} value={w.id}>{w.name}</option>)}
+                </select>
+              )}
               <button className={btn2} onClick={() => del(a.id)}>Remover</button>
             </div>
           </li>

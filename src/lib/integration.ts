@@ -4,6 +4,7 @@ const MIN_TOKEN = 32;
 // Só o necessário para agendar/publicar. Configurações, OAuth e tokens das contas ficam de fora.
 const ALLOWED: [method: string, path: RegExp][] = [
   ["GET", /^\/api\/accounts$/],
+  ["GET", /^\/api\/workspaces$/],
   ["POST", /^\/api\/media\/upload$/],
   ["GET", /^\/api\/posts$/],
   ["POST", /^\/api\/posts$/],

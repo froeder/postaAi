@@ -1,7 +1,9 @@
 import { NextResponse } from "next/server";
+import { db } from "@/lib/db";
 import { env } from "@/lib/env";
 import { SLUG, exchangeCode, saveAccount } from "@/lib/oauth";
-import { verifyState } from "@/lib/tokens";
+import { readState } from "@/lib/tokens";
+import { getActiveWorkspace } from "@/lib/workspace";
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
@@ -14,10 +16,16 @@ export async function GET(req: Request, { params }: { params: { provider: string
   if (err) return back(`error=${encodeURIComponent(err)}`);
   const code = u.searchParams.get("code");
   const state = u.searchParams.get("state");
-  if (!code || !state || !verifyState(state, params.provider)) return back("error=" + encodeURIComponent("State OAuth inválido ou expirado"));
+  const st = code && state ? readState(state, params.provider) : null;
+  if (!code || !st) return back("error=" + encodeURIComponent("State OAuth inválido ou expirado"));
   try {
-    const acc = await saveAccount(provider, await exchangeCode(params.provider, code.replace(/#_$/, "")));
-    return back(`connected=${encodeURIComponent(acc.displayName)}`);
+    // Perfil gravado no state no início do fluxo; se foi excluído nesse meio-tempo, cai no perfil ativo.
+    const target = st.workspaceId ? await db.workspace.findUnique({ where: { id: st.workspaceId }, select: { id: true } }) : null;
+    const workspaceId = target?.id ?? (await getActiveWorkspace()).id;
+    const acc = await saveAccount(provider, await exchangeCode(params.provider, code.replace(/#_$/, "")), workspaceId);
+    const q = new URLSearchParams({ connected: acc.displayName });
+    if (acc.workspaceId !== workspaceId) q.set("note", `Essa conta já estava no perfil "${acc.workspace.name}" e continua lá (tokens renovados).`);
+    return back(q.toString());
   } catch (e) {
     return back("error=" + encodeURIComponent((e as Error).message));
   }

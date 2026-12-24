@@ -15,4 +15,14 @@ describe("tokens", () => {
     expect(verifyState(s, "youtube")).toBe(true);
     expect(verifyState(s, "tiktok")).toBe(false);
   });
+  it("carrega o perfil no state OAuth e rejeita adulteração", async () => {
+    const { signState, readState } = await import("../src/lib/tokens");
+    const s = signState("instagram", "cws123");
+    expect(readState(s, "instagram")).toEqual({ workspaceId: "cws123" });
+    expect(readState(signState("instagram"), "instagram")).toEqual({ workspaceId: null });
+    const i = s.lastIndexOf(".");
+    const forged = s.slice(0, i).replace(/cws123$/, "outro") + s.slice(i);
+    expect(readState(forged, "instagram")).toBeNull();
+    expect(() => signState("instagram", "a.b")).toThrow();
+  });
 });
