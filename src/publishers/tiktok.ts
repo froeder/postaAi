@@ -4,6 +4,12 @@ import { PermanentError, httpJson, type Publisher } from "./types";
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const MB = 1024 * 1024;
 
+/** O TikTok só tem um campo de texto: vai a descrição (o título é reserva) seguida das hashtags. */
+export function tiktokCaption(t: { title: string; description: string; tags: string[] }) {
+  const tags = t.tags.map((x) => "#" + x.replace(/^#/, "").replace(/\s+/g, "")).join(" ");
+  return [t.description || t.title, tags].filter(Boolean).join("\n\n").slice(0, 2200);
+}
+
 export const tiktokPublisher: Publisher = {
   async publish(ctx) {
     const { target, media, accessToken } = ctx;
@@ -11,8 +17,7 @@ export const tiktokPublisher: Publisher = {
     const size = (await stat(media.path)).size;
     const chunk = size <= 64 * MB ? size : 10 * MB;
     const total = Math.max(1, Math.floor(size / chunk));
-    const tags = target.tags.map((t) => "#" + t.replace(/^#/, "").replace(/\s+/g, "")).join(" ");
-    const title = [target.title || target.description, tags].filter(Boolean).join(" ").slice(0, 2200);
+    const title = tiktokCaption(target);
     const sourceInfo = { source: "FILE_UPLOAD", video_size: size, chunk_size: chunk, total_chunk_count: total };
     const headers = { Authorization: `Bearer ${accessToken}`, "Content-Type": "application/json; charset=UTF-8" };
 
@@ -33,7 +38,7 @@ export const tiktokPublisher: Publisher = {
       } catch (e) {
         const msg = (e as Error).message;
         if (/403|unaudited_client|content-sharing-guidelines|scope_not_authorized/i.test(msg)) {
-          await ctx.log("warn", "Direct Post bloqueado (app não auditado / conta pública); enviando para Inbox (Rascunhos) do TikTok");
+          await ctx.log("warn", "Direct Post bloqueado (app não auditado / conta pública); enviando para Inbox (Rascunhos) do TikTok. O TikTok não aceita texto em rascunho: cole a legenda no app");
           inbox = true;
           init = await httpJson<InitRes>("https://open.tiktokapis.com/v2/post/publish/inbox/video/init/", {
             method: "POST",

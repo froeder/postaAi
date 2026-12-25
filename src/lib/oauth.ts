@@ -19,7 +19,7 @@ const form = (o: Record<string, string>) => ({ method: "POST", headers: { "Conte
 const inSec = (s?: number) => (s ? new Date(Date.now() + s * 1000) : undefined);
 
 const GOOGLE_SCOPES = "https://www.googleapis.com/auth/youtube.upload https://www.googleapis.com/auth/youtube.readonly";
-const IG_SCOPES = "instagram_business_basic,instagram_business_content_publish";
+const IG_SCOPES = "instagram_business_basic,instagram_business_content_publish,instagram_business_manage_comments";
 const FB_GRAPH = "https://graph.facebook.com/v27.0";
 const TT_SCOPES = "user.info.basic,video.publish,video.upload";
 

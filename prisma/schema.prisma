@@ -62,6 +62,7 @@ model SocialAccount {
   createdAt       DateTime     @default(now())
   updatedAt       DateTime     @updatedAt
   targets         PostTarget[]
+  comments        IgComment[]
 
   @@unique([provider, externalId])
   @@index([workspaceId])
@@ -137,4 +138,36 @@ model PublishLog {
   createdAt DateTime   @default(now())
 
   @@index([targetId, createdAt])
+}
+
+enum CommentStatus {
+  PENDING
+  APPROVED
+  SENDING
+  REPLIED
+  IGNORED
+  FAILED
+}
+
+model IgComment {
+  id           String        @id @default(cuid())
+  accountId    String
+  account      SocialAccount @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  externalId   String        @unique
+  mediaCaption String        @default("")
+  mediaUrl     String?
+  username     String        @default("")
+  text         String
+  commentedAt  DateTime
+  category     String?
+  reply        String        @default("")
+  status       CommentStatus @default(PENDING)
+  attempts     Int           @default(0)
+  lastError    String?
+  approvedAt   DateTime?
+  repliedAt    DateTime?
+  createdAt    DateTime      @default(now())
+  updatedAt    DateTime      @updatedAt
+
+  @@index([status, approvedAt])
 }

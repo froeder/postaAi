@@ -64,6 +64,11 @@ O repositório já inclui `Dockerfile` multi-stage (com `ffmpeg` instalado) e `d
    - Com ambos na mesma rede Docker, use o nome do serviço/container em `OMNIROUTE_BASE_URL` (ex.: `http://omniroute:20128/v1`). Se estiverem em redes separadas, use a URL HTTPS pública do OmniRoute.
 6. Faça o **Deploy**. O `app` executa `npx prisma migrate deploy` automaticamente na inicialização e expõe `/api/health` como healthcheck.
 
+### Instalar como app
+Com o app aberto pelo endereço HTTPS:
+- **Android / Chrome / Edge:** botão **Instalar app** no topo, ou menu ⋮ → *Instalar app*.
+- **iPhone:** no Safari, Compartilhar → *Adicionar à Tela de Início*.
+
 ---
 
 ## 3. Credenciais OAuth e URLs de Callback
@@ -90,6 +95,8 @@ Substitua `https://reels.seudominio.com` pela sua `APP_BASE_URL`.
 3. Em **Instagram > API setup with Instagram login**, cadastre a Redirect URI acima e solicite/habilite os escopos:
    - `instagram_business_basic`
    - `instagram_business_content_publish`
+   - `instagram_business_manage_comments` (para responder comentários)
+   - Se usa `META_CONFIG_ID` (login pelo Facebook), inclua na configuração `instagram_manage_comments` e `pages_read_engagement`.
 4. Copie o **Instagram App ID** (`META_APP_ID`) e o **Instagram App Secret** (`META_APP_SECRET`).
 5. **Importante:** o `APP_BASE_URL` precisa estar acessível em HTTPS público para que os servidores da Meta baixem o vídeo pela URL temporária assinada.
 
@@ -116,7 +123,22 @@ No **twitch-shorts**, coloque o mesmo valor em `POSTAAI_TOKEN` e o endereço des
 
 ---
 
-## 5. Scripts úteis
+## 5. Responder comentários do Instagram com IA
+
+Na aba **Comentários**. Vem desligado; ligue ali mesmo.
+
+- A cada 2 horas o worker busca comentários novos (até 7 dias) nos 25 posts mais recentes. A IA do OmniRoute separa em elogio, pergunta, sério ou spam e sugere a resposta.
+- Nada é enviado sem aprovação, a não ser que você ligue **Responder elogios sozinho**. Perguntas sempre esperam aprovação; sérios ficam sem sugestão; spam é ignorado.
+- As respostas aprovadas entram em uma fila e saem uma de cada vez, com 5 minutos entre elas. Os dois intervalos são configuráveis.
+- Em **Sobre o canal e os jogos**, escreva o jogo, a versão, os mods e respostas para dúvidas comuns: a IA consulta isso antes de responder. Quando não tem certeza, ela deixa em branco para você.
+- **Gerar de novo** refaz uma sugestão; dá para passar uma dica com a informação certa e a IA escreve a resposta.
+- Comentários que você já respondeu pelo app do Instagram são pulados.
+
+Precisa da permissão de comentários (seção 3) **antes** de reconectar a conta em **Contas**.
+
+---
+
+## 6. Scripts úteis
 
 ```bash
 npm run dev       # servidor Next.js em desenvolvimento
